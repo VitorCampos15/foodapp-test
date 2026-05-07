@@ -21,4 +21,15 @@ No carrinho, ao aumentar ou diminuir a quantidade de um item com os botões **+*
 Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), o `total` era calculado com `items.reduce((sum, item) => sum + item.price, 0)`, somando só o preço unitário por linha e **ignorando** `item.quantity`. Em [`app/cart/page.tsx`](app/cart/page.tsx), o valor por linha já usava `item.price * item.quantity`, gerando inconsistência entre a linha e o total.
 
 **solução:**  
-Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), alterar o `reduce` do `total` para somar `item.price * item.quantity` por entrada .
+Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), alterar o `reduce` do `total` para somar `item.price * item.quantity` por entrada.
+
+## bug 3:
+
+**descrição do Bug:**  
+Ao adicionar o mesmo produto várias vezes a partir do cardápio, o carrinho mostrava **várias linhas** com o mesmo nome e o mesmo identificador; os botões **+** / **−** ou remover afetavam **todas** as linhas daquele produto ao mesmo tempo, em vez de uma única linha com quantidade acumulada.
+
+**motivo técnico (falha do código):**  
+Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), `addItem` fazia sempre `setItems(prev => [...prev, { ...product, quantity: 1 }])`, criando entradas duplicadas com o mesmo `id`. Já `updateQuantity` e `removeItem` atualizam ou removem por `productId` em **todas** as ocorrências com esse `id` no array, o que é coerente com “um produto = uma linha”, mas incoerente com o array cheio de duplicados.
+
+**solução:**  
+Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), em `addItem` se já existir um item com `item.id === product.id`, incrementar `quantity` nessa entrada com `map`; caso contrário, acrescentar `{ ...product, quantity: 1 }` como até agora.
