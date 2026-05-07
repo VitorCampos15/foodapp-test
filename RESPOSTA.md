@@ -10,4 +10,15 @@ Em [`app/checkout/page.tsx`](app/checkout/page.tsx), o `handleSubmit` enviava o 
 A função já existia em [`contexts/CartContext.tsx`](contexts/CartContext.tsx) e era exposta, mas nenhum fluxo a chamava após o pedido.
 
 **solução:**  
-Em [`app/checkout/page.tsx`](app/checkout/page.tsx): desestruturar `clearCart` de `useCart()` (linha 18) e, no `handleSubmit`, após `const order = await response.json()`, chamar `clearCart()` e em seguida `router.push(\`/order-success?id=${order.id}\`)` (linhas 63–64).
+Em [`app/checkout/page.tsx`](app/checkout/page.tsx): desestruturar `clearCart` de `useCart()`  e, no `handleSubmit`, após `const order = await response.json()`, chamar `clearCart()` e em seguida `router.push(\`/order-success?id=${order.id}\`)`.
+
+## bug 2:
+
+**descrição do Bug:**  
+No carrinho, ao aumentar ou diminuir a quantidade de um item com os botões **+** / **−**, o subtotal e o total do resumo (rodapé) não acompanhavam o valor mostrado na linha do produto.
+
+**motivo técnico (falha do código):**  
+Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), o `total` era calculado com `items.reduce((sum, item) => sum + item.price, 0)`, somando só o preço unitário por linha e **ignorando** `item.quantity`. Em [`app/cart/page.tsx`](app/cart/page.tsx), o valor por linha já usava `item.price * item.quantity`, gerando inconsistência entre a linha e o total.
+
+**solução:**  
+Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), alterar o `reduce` do `total` para somar `item.price * item.quantity` por entrada .
