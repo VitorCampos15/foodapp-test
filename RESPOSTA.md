@@ -45,3 +45,38 @@ Cupom no checkout com campo, botões Aplicar / Remover, linha “Desconto” no 
 
 **Bônus (desconto maior que o pedido):**  
 Em produção, faria sentido cadastrar cupons com **valor mínimo de pedido** (e outras regras) num painel administrativo, para evitar total zero ou abusos. Neste teste técnico manti apenas o piso no total (`0`), sem tela de gestão de cupons — a solução ideal seria CRUD de cupons em vez de lista fixa no código.
+
+---
+
+## Parte 3 — Olhar crítico
+
+Além dos três bugs corrigidos e da feature de cupom (Parte 2), segue o que mais parece incompleto, frágil ou melhorável no projeto
+
+### Produto, UX e negócio
+
+1. **Área administrativa**  
+   Não existe painel para cadastrar cupons, itens ou alterar preços; catálogo e cupons válidos estão em ficheiros/código. Para produção seria esperado um backoffice ou CMS.
+
+2. **Endereço de entrega**  
+   Hoje é um **campo único** de texto livre. Em produção costuma-se repartir (CEP primeiro, logradouro, número, complemento, bairro, cidade/UF), com possibilidade de **preenchimento automatico** via API de CEP (ex. ViaCEP), o que melhora validação e integração com logística.
+
+3. **Frete**  
+   Com endereço estruturado e região confiável, faria sentido **calcular frete automaticamente** (tabela por região, integração com transportadora, etc.). Hoje a entrega aparece como “Grátis” de forma fixa.
+
+4. **Cardápio**  
+   As categorias já organizam a home em secções; com **muitos** itens, um **filtro** (ou busca, ou âncoras) melhoraria a navegação.
+
+5. **Pós-compra: rastreio e contacto**  
+   Como utilizador, faltou sensação de **acompanhar o pedido** ou **rever o código** depois de sair da página de sucesso. Melhorias possíveis: tela de consulta por número do pedido (e talvez e-mail/telefone), histórico na conta, ou canal como **WhatsApp** para atualizações (pedindo contacto no checkout), como alguns deliveries fazem.
+
+6. **Lista de pedidos na interface**  
+   Existe `GET /api/orders` que devolve JSON com todos os pedidos, mas **não há página** na aplicação que mostre essa lista ao utilizador ou ao operador — só dá para ver via API .
+
+
+### Segurança e consistência
+
+7. **Autenticação e exposição de dados**  
+   Não há **autenticação** nem perfis (cliente vs admin). O endpoint `GET /api/orders` devolve **todos** os pedidos sem controlo de acesso — em produção seria grave do ponto de vista de **privacidade** e **LGPD**. Seria necessário autenticação, autorização e endpoints adequados (ex.: cliente só vê os seus pedidos; admin vê operação).
+
+8. **Página de sucesso e validação do pedido**  
+   Em [`app/order-success/page.tsx`](app/order-success/page.tsx) o número do pedido vem só da **query string**; não há chamada à API para **confirmar** que o pedido existe. Isso liga ao ponto de rastreio: hoje não há fluxo de “consultar pedido” com dados vindos do servidor.
