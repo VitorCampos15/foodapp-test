@@ -72,7 +72,6 @@ Além dos três bugs corrigidos e da feature de cupom (Parte 2), segue o que mai
 6. **Lista de pedidos na interface**  
    Existe `GET /api/orders` que devolve JSON com todos os pedidos, mas **não há página** na aplicação que mostre essa lista ao utilizador ou ao operador — só dá para ver via API .
 
-
 ### Segurança e consistência
 
 7. **Autenticação e exposição de dados**  
@@ -80,3 +79,14 @@ Além dos três bugs corrigidos e da feature de cupom (Parte 2), segue o que mai
 
 8. **Página de sucesso e validação do pedido**  
    Em [`app/order-success/page.tsx`](app/order-success/page.tsx) o número do pedido vem só da **query string**; não há chamada à API para **confirmar** que o pedido existe. Isso liga ao ponto de rastreio: hoje não há fluxo de “consultar pedido” com dados vindos do servidor.
+
+
+## Parte 4 — Melhoria livre (ViaCEP)
+
+**Escolha:** integração com a **API ViaCEP** no checkout.
+
+**Porquê:** em pouco código demonstra-se **chamada HTTP externa**, **validação de entrada** (CEP com 8 dígitos), **tratamento de erro** (CEP inexistente, rede, resposta inválida) e **UX de formulário** — típico de e-commerce no Brasil. Foi preferível a uma feature maior (ex.: consulta de pedidos por telefone) para caber bem num teste técnico.
+
+**O que foi feito:** campo de CEP com máscara simples, botão **Buscar CEP** (`fetch` a `viacep.com.br`), exibição do logradouro/bairro/cidade retornados, campo **Número e complemento** obrigatório para montar o endereço completo enviado ao pedido, e alternativa **Preencher endereço manualmente** para quem não usar CEP.
+
+**Ficheiros:** [`lib/viacep.ts`](lib/viacep.ts), [`app/checkout/page.tsx`](app/checkout/page.tsx).

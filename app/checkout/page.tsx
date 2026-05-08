@@ -10,6 +10,13 @@ import {
   orderTotalAfterDiscount,
   parseCouponCode,
 } from '@/lib/coupons'
+import {
+  buildAddressFromViaCep,
+  fetchViaCep,
+  formatCepDisplay,
+  onlyCepDigits,
+  type ViaCepSuccess,
+} from '@/lib/viacep'
 import { PaymentMethod } from '@/types'
 
 interface CheckoutForm {
@@ -27,6 +34,13 @@ export default function CheckoutPage() {
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
   const [couponError, setCouponError] = useState<string | null>(null)
+
+  const [cepDigits, setCepDigits] = useState('')
+  const [viaData, setViaData] = useState<ViaCepSuccess | null>(null)
+  const [addressNumber, setAddressNumber] = useState('')
+  const [cepError, setCepError] = useState<string | null>(null)
+  const [cepLoading, setCepLoading] = useState(false)
+  const [manualAddress, setManualAddress] = useState(false)
 
   const [form, setForm] = useState<CheckoutForm>({
     customerName: '',
@@ -61,6 +75,44 @@ export default function CheckoutPage() {
     setForm(prev => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
+  const handleCepInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setCepDigits(onlyCepDigits(e.target.value))
+    setCepError(null)
+  }
+
+  const handleSearchCep = async () => {
+    setCepError(null)
+    const d = onlyCepDigits(cepDigits)
+    if (d.length !== 8) {
+      setCepError('Informe um CEP com 8 dígitos.')
+      setViaData(null)
+      return
+    }
+    setCepLoading(true)
+    const result = await fetchViaCep(d)
+    setCepLoading(false)
+    if (!result.ok) {
+      setCepError(result.message)
+      setViaData(null)
+      return
+    }
+    setViaData(result.data)
+    setAddressNumber('')
+  }
+
+  const enableManualAddress = () => {
+    setManualAddress(true)
+    setViaData(null)
+    setCepError(null)
+    setCepDigits('')
+    setAddressNumber('')
+  }
+
+  const enableCepAddress = () => {
+    setManualAddress(false)
+    setForm(prev => ({ ...prev, address: '' }))
+  }
+
   const handleApplyCoupon = () => {
     setCouponError(null)
     const code = parseCouponCode(couponInput)
@@ -81,8 +133,27 @@ export default function CheckoutPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setError(null)
+
+    let deliveryAddress = ''
+    if (manualAddress) {
+      deliveryAddress = form.address.trim()
+      if (!deliveryAddress) {
+        setError('Informe o endereço de entrega.')
+        return
+      }
+    } else if (viaData) {
+      if (!addressNumber.trim()) {
+        setError('Informe número e complemento do endereço.')
+        return
+      }
+      deliveryAddress = buildAddressFromViaCep(viaData, addressNumber)
+    } else {
+      setError('Busque um CEP válido ou use o endereço manual.')
+      return
+    }
+
+    setLoading(true)
 
     try {
       const response = await fetch('/api/orders', {
@@ -95,6 +166,7 @@ export default function CheckoutPage() {
           total: finalTotalCents,
           ...(appliedCoupon ? { couponCode: appliedCoupon } : {}),
           ...form,
+          address: deliveryAddress,
         }),
       })
 
@@ -137,17 +209,105 @@ export default function CheckoutPage() {
                 />
               </div>
 
+              {!manualAddress && (
+                <div className="form-group">
+                  <label htmlFor="cep">CEP</label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '0.5rem',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <input
+                      id="cep"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      placeholder="00000-000"
+                      value={formatCepDisplay(cepDigits)}
+                      onChange={handleCepInput}
+                      maxLength={9}
+                      style={{ flex: '1 1 120px', minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handleSearchCep}
+                      disabled={cepLoading}
+                    >
+                      {cepLoading ? 'Buscando...' : 'Buscar CEP'}
+                    </button>
+                  </div>
+                  {cepError && <p className="form-error">{cepError}</p>}
+                </div>
+              )}
+
+              {!manualAddress && viaData && (
+                <>
+                  <div
+                    className="form-group"
+                    style={{
+                      padding: '0.75rem',
+                      background: 'var(--bg)',
+                      borderRadius: '8px',
+                      fontSize: '0.9rem',
+                    }}
+                  >
+                    <strong>Endereço encontrado</strong>
+                    <div>{viaData.logradouro || '(sem logradouro)'}</div>
+                    <div>
+                      {viaData.bairro} — {viaData.localidade}/{viaData.uf}
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="addressNumber">Número e complemento</label>
+                    <input
+                      id="addressNumber"
+                      type="text"
+                      placeholder="Ex.: 123, apto 402"
+                      value={addressNumber}
+                      onChange={e => setAddressNumber(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              )}
+
+              {manualAddress && (
+                <div className="form-group">
+                  <label htmlFor="address">Endereço de entrega (completo)</label>
+                  <input
+                    id="address"
+                    name="address"
+                    type="text"
+                    placeholder="Rua, número, bairro, cidade"
+                    value={form.address}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+              )}
+
               <div className="form-group">
-                <label htmlFor="address">Endereço de entrega</label>
-                <input
-                  id="address"
-                  name="address"
-                  type="text"
-                  placeholder="Rua, número, bairro, cidade"
-                  value={form.address}
-                  onChange={handleChange}
-                  required
-                />
+                {manualAddress ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={enableCepAddress}
+                  >
+                    Usar busca por CEP
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={enableManualAddress}
+                  >
+                    Preencher endereço manualmente
+                  </button>
+                )}
               </div>
             </div>
 
