@@ -15,7 +15,9 @@ export interface Order {
   id: string
   items: CartItem[]
   subtotal: number
+  discountCents: number
   total: number
+  couponCode?: string
   customerName: string
   address: string
   paymentMethod: PaymentMethod
@@ -28,7 +30,9 @@ export type PaymentMethod = 'pix' | 'credit_card'
 export interface CreateOrderPayload {
   items: CartItem[]
   subtotal: number
+  discountCents: number
   total: number
+  couponCode?: string
   customerName: string
   address: string
   paymentMethod: PaymentMethod

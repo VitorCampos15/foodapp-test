@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import {
+  getCouponDiscount,
+  orderTotalAfterDiscount,
+  parseCouponCode,
+} from '@/lib/coupons'
 import { CreateOrderPayload, Order } from '@/types'
 
 // In-memory store (resets on server restart — intentional for this exercise)
@@ -19,6 +24,54 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Endereço é obrigatório' }, { status: 400 })
   }
 
+  const subtotalFromItems = body.items.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  )
+
+  if (subtotalFromItems !== body.subtotal) {
+    return NextResponse.json(
+      { error: 'Subtotal inconsistente com os itens' },
+      { status: 400 }
+    )
+  }
+
+  const discountCents =
+    typeof body.discountCents === 'number' ? body.discountCents : NaN
+
+  if (!Number.isInteger(discountCents) || discountCents < 0) {
+    return NextResponse.json({ error: 'Desconto inválido' }, { status: 400 })
+  }
+
+  const normalizedCoupon =
+    body.couponCode != null && String(body.couponCode).trim() !== ''
+      ? parseCouponCode(String(body.couponCode))
+      : ''
+
+  if (!normalizedCoupon) {
+    if (discountCents !== 0 || body.total !== body.subtotal) {
+      return NextResponse.json({ error: 'Total inconsistente' }, { status: 400 })
+    }
+  } else {
+    const couponResult = getCouponDiscount(body.subtotal, normalizedCoupon)
+    if (!couponResult.ok) {
+      return NextResponse.json({ error: 'Cupom inválido' }, { status: 400 })
+    }
+    if (couponResult.discountCents !== discountCents) {
+      return NextResponse.json(
+        { error: 'Desconto inconsistente com o cupom' },
+        { status: 400 }
+      )
+    }
+    const expectedTotal = orderTotalAfterDiscount(
+      body.subtotal,
+      couponResult.discountCents
+    )
+    if (body.total !== expectedTotal) {
+      return NextResponse.json({ error: 'Total inconsistente' }, { status: 400 })
+    }
+  }
+
   // Simulate processing time
   await new Promise(resolve => setTimeout(resolve, 600))
 
@@ -26,7 +79,9 @@ export async function POST(request: NextRequest) {
     id: `ORD-${Date.now()}`,
     items: body.items,
     subtotal: body.subtotal,
+    discountCents,
     total: body.total,
+    couponCode: normalizedCoupon || undefined,
     customerName: body.customerName,
     address: body.address,
     paymentMethod: body.paymentMethod,

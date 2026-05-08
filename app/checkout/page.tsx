@@ -1,10 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useCart } from '@/contexts/CartContext'
 import { formatCurrency } from '@/utils/format'
+import {
+  getCouponDiscount,
+  orderTotalAfterDiscount,
+  parseCouponCode,
+} from '@/lib/coupons'
 import { PaymentMethod } from '@/types'
 
 interface CheckoutForm {
@@ -19,11 +24,25 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [couponInput, setCouponInput] = useState('')
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
+  const [couponError, setCouponError] = useState<string | null>(null)
+
   const [form, setForm] = useState<CheckoutForm>({
     customerName: '',
     address: '',
     paymentMethod: 'pix',
   })
+
+  const subtotalCents = total
+
+  const discountCents = useMemo(() => {
+    if (!appliedCoupon) return 0
+    const r = getCouponDiscount(subtotalCents, appliedCoupon)
+    return r.ok ? r.discountCents : 0
+  }, [subtotalCents, appliedCoupon])
+
+  const finalTotalCents = orderTotalAfterDiscount(subtotalCents, discountCents)
 
   if (items.length === 0) {
     return (
@@ -42,6 +61,24 @@ export default function CheckoutPage() {
     setForm(prev => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
+  const handleApplyCoupon = () => {
+    setCouponError(null)
+    const code = parseCouponCode(couponInput)
+    const r = getCouponDiscount(subtotalCents, code)
+    if (!r.ok) {
+      setCouponError(r.message)
+      setAppliedCoupon(null)
+      return
+    }
+    setAppliedCoupon(code)
+  }
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null)
+    setCouponError(null)
+    setCouponInput('')
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
@@ -51,7 +88,14 @@ export default function CheckoutPage() {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items, subtotal: total, total, ...form }),
+        body: JSON.stringify({
+          items,
+          subtotal: subtotalCents,
+          discountCents,
+          total: finalTotalCents,
+          ...(appliedCoupon ? { couponCode: appliedCoupon } : {}),
+          ...form,
+        }),
       })
 
       if (!response.ok) {
@@ -154,20 +198,68 @@ export default function CheckoutPage() {
 
             <hr className="summary-divider" />
 
+            <div className="form-group">
+              <label htmlFor="coupon">Cupom de desconto</label>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                }}
+              >
+                <input
+                  id="coupon"
+                  name="coupon"
+                  type="text"
+                  placeholder="Ex.: BEMVINDO10"
+                  value={couponInput}
+                  onChange={e => setCouponInput(e.target.value)}
+                  autoComplete="off"
+                  style={{ flex: '1 1 140px', minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleApplyCoupon}
+                >
+                  Aplicar
+                </button>
+                {appliedCoupon && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleRemoveCoupon}
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+              {couponError && <p className="form-error">{couponError}</p>}
+            </div>
+
+            <hr className="summary-divider" />
+
             <div className="cart-summary-row">
               <span>Subtotal</span>
-              <span>{formatCurrency(total)}</span>
+              <span>{formatCurrency(subtotalCents)}</span>
             </div>
             <div className="cart-summary-row">
               <span>Entrega</span>
               <span>Grátis</span>
             </div>
+            {discountCents > 0 && (
+              <div className="cart-summary-row">
+                <span>Desconto</span>
+                <span>− {formatCurrency(discountCents)}</span>
+              </div>
+            )}
 
             <hr className="summary-divider" />
 
             <div className="summary-total-row">
               <span>Total</span>
-              <span>{formatCurrency(total)}</span>
+              <span>{formatCurrency(finalTotalCents)}</span>
             </div>
 
             <button type="submit" className="btn-primary" disabled={loading}>

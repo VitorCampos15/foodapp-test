@@ -33,3 +33,15 @@ Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), `addItem` fazia sempr
 
 **solução:**  
 Em [`contexts/CartContext.tsx`](contexts/CartContext.tsx), em `addItem` se já existir um item com `item.id === product.id`, incrementar `quantity` nessa entrada com `map`; caso contrário, acrescentar `{ ...product, quantity: 1 }` como até agora.
+
+---
+
+## Parte 2 — Cupom de desconto (feature)
+
+**O que foi feito:**  
+Cupom no checkout com campo, botões Aplicar / Remover, linha “Desconto” no resumo quando há desconto, mensagens de erro para cupom vazio/inválido, e `POST /api/orders` validando subtotal (soma dos itens), `discountCents`, `total` e `couponCode` com as mesmas regras do cliente. Cupons: `BEMVINDO10` (10% sobre o subtotal) e `FRETE20` (R$ 20,00 fixo em centavos). Total final: `max(0, subtotal − desconto)`.
+
+**Ficheiros:** [`lib/coupons.ts`](lib/coupons.ts), [`types/index.ts`](types/index.ts), [`app/checkout/page.tsx`](app/checkout/page.tsx), [`app/api/orders/route.ts`](app/api/orders/route.ts).
+
+**Bônus (desconto maior que o pedido):**  
+Em produção, faria sentido cadastrar cupons com **valor mínimo de pedido** (e outras regras) num painel administrativo, para evitar total zero ou abusos. Neste teste técnico manti apenas o piso no total (`0`), sem tela de gestão de cupons — a solução ideal seria CRUD de cupons em vez de lista fixa no código.
